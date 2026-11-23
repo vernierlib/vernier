@@ -16,13 +16,10 @@ namespace vernier {
     /** \brief Uses a given periodic array and its phases planes, computes the thumbnail used as a model-reduction*/
     class MegarenaThumbnail {
     private:
-        int orderMin1, orderMin2;
         int length1, length2;
         Eigen::VectorXd codeOrientation;
         Eigen::ArrayXXd numberWhiteDots, cumulWhiteDots, numberBackgroundDots, cumulBackgroundDots;
         Eigen::VectorXd sequence1, sequence2;
-        Eigen::VectorXd numberWhiteRefDots1, cumulWhiteRefDots1, numberBackRefDots1, cumulBackRefDots1, numberCodingDots1, cumulCodingDots1, meanCodingDots1, meanBackRefDots1, meanWhiteRefDots1;
-        Eigen::VectorXd numberWhiteRefDots2, cumulWhiteRefDots2, numberBackRefDots2, cumulBackRefDots2, numberCodingDots2, cumulCodingDots2, meanCodingDots2, meanBackRefDots2, meanWhiteRefDots2;
         int MSB1, MSB2;
         double quality1 = 0.0, quality2 = 0.0;
         MegarenaCell cell;
@@ -48,7 +45,12 @@ namespace vernier {
          */
         void resize(int length1, int length2);
 
-        /** Goes through the whole thumbnail and search for the binary coding values of the pattern*/
+        /** Reads the bit of every coding row and column of the thumbnail, and the quality of each axis
+         *
+         * A coding dot is read as present (1) when its intensity is closer to the sure dots
+         * above and below it than to the background, and as missing (-1) otherwise.
+         * The row's bit comes from all its coding cells pooled together.
+         */
         void getCodeSequence();
 
         /**Computes the thumbnail and fill the arrays and vectors prepared in the resize method
@@ -89,8 +91,6 @@ namespace vernier {
         /** Method used to display the coded sequence in regard of the thumbnail size*/
         void showSequences(cv::Mat& sequencesBiDir);
 
-        void drawSequence1Level(Eigen::ArrayXXd& codingLevelSecurity1, Eigen::ArrayXXd& codingLevelSecurity2);
-
         /** Method used to display the coding cell and the code orientation*/
         void showDisplayCode();
 
@@ -107,13 +107,12 @@ namespace vernier {
 
         int getMSB2();
 
-        /** Returns how stable the thumbnail is along the first axis, from 0 to 1
+        /** Returns how stable the thumbnail is along the first axis, from -1 to 1
          *
-         * Every cell of a coding row votes for its own bit, by the rule the row's bit
-         * is read with: its dot against the dots on either side and its background.
-         * The quality is 2 a - 1, a being the share of the votes that agree with their
-         * row's bit: 1 when every cell agrees, about 0 when the cells vote at random,
-         * as when the phase maps do not fall on the dots.
+         * Every coding cell is read on its own with the rule of getCodeSequence and
+         * compared with the bit of its row. The quality is 2 a - 1, a being the share
+         * of the cells that agree: 1 when every cell agrees, about 0 when the cells
+         * read at random, as when the phase maps do not fall on the dots.
          */
         double getQuality1();
 

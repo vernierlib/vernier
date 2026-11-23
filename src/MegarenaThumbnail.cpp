@@ -27,268 +27,137 @@ namespace vernier {
         this->length1 = length1;
         this->length2 = length2;
 
-        //for the thumbnail
-        numberWhiteDots.resize(length1, length2);
-        cumulWhiteDots.resize(length1, length2);
-        numberBackgroundDots.resize(length1, length2);
-        cumulBackgroundDots.resize(length1, length2);
+        numberWhiteDots = Eigen::ArrayXXd::Zero(length1, length2);
+        cumulWhiteDots = Eigen::ArrayXXd::Zero(length1, length2);
+        numberBackgroundDots = Eigen::ArrayXXd::Zero(length1, length2);
+        cumulBackgroundDots = Eigen::ArrayXXd::Zero(length1, length2);
 
-        numberWhiteDots.fill(0);
-        cumulWhiteDots.fill(0);
-        numberBackgroundDots.fill(0);
-        cumulBackgroundDots.fill(0);
+        sequence1 = Eigen::VectorXd::Zero(length1);
+        sequence2 = Eigen::VectorXd::Zero(length2);
+    }
 
-        //for the coded sequences
-        numberWhiteRefDots1.resize(length1);
-        cumulWhiteRefDots1.resize(length1);
-        numberBackRefDots1.resize(length1);
-        cumulBackRefDots1.resize(length1);
-        numberCodingDots1.resize(length1);
-        cumulCodingDots1.resize(length1);
-        meanCodingDots1.resize(length1);
-        meanBackRefDots1.resize(length1);
-        meanWhiteRefDots1.resize(length1);
+    namespace {
 
-        numberWhiteRefDots1.fill(0);
-        cumulWhiteRefDots1.fill(0);
-        numberBackRefDots1.fill(0);
-        cumulBackRefDots1.fill(0);
-        numberCodingDots1.fill(0);
-        cumulCodingDots1.fill(0);
-        meanCodingDots1.fill(0);
-        meanBackRefDots1.fill(0);
-        meanWhiteRefDots1.fill(0);
+        struct CodeLayout {
+            int codingRow, codingCol, missingRow, missingCol;
 
-        numberWhiteRefDots2.resize(length2);
-        cumulWhiteRefDots2.resize(length2);
-        numberBackRefDots2.resize(length2);
-        cumulBackRefDots2.resize(length2);
-        numberCodingDots2.resize(length2);
-        cumulCodingDots2.resize(length2);
-        meanCodingDots2.resize(length2);
-        meanBackRefDots2.resize(length2);
-        meanWhiteRefDots2.resize(length2);
+            CodeLayout transposed() const {
+                return {codingCol, codingRow, missingCol, missingRow};
+            }
+        };
 
-        numberWhiteRefDots2.fill(0);
-        cumulWhiteRefDots2.fill(0);
-        numberBackRefDots2.fill(0);
-        cumulBackRefDots2.fill(0);
-        numberCodingDots2.fill(0);
-        cumulCodingDots2.fill(0);
-        meanCodingDots2.fill(0);
-        meanBackRefDots2.fill(0);
-        meanWhiteRefDots2.fill(0);
+        struct DotSums {
+            double coding = 0.0, codingCount = 0.0;
+            double background = 0.0, backgroundCount = 0.0;
+            double reference = 0.0, referenceCount = 0.0;
 
-        //create the actual sequences
-        sequence1.resize(length1);
-        sequence1.fill(0);
+            void add(const DotSums& other) {
+                coding += other.coding;
+                codingCount += other.codingCount;
+                background += other.background;
+                backgroundCount += other.backgroundCount;
+                reference += other.reference;
+                referenceCount += other.referenceCount;
+            }
 
-        sequence2.resize(length2);
-        sequence2.fill(0);
+            bool complete() const {
+                return codingCount > 0 && backgroundCount > 0 && referenceCount > 0;
+            }
+
+            double codingMean() const {
+                return coding / codingCount;
+            }
+
+            double backgroundMean() const {
+                return background / backgroundCount;
+            }
+
+            double referenceMean() const {
+                return reference / referenceCount;
+            }
+
+            int bit() const {
+                return std::abs(codingMean() - backgroundMean()) < std::abs(referenceMean() - codingMean()) ? -1 : 1;
+            }
+        };
+
+        struct AxisCode {
+            Eigen::VectorXd sequence;
+            Eigen::ArrayXXd intensity;
+            double quality;
+        };
+
+        AxisCode readCodingRows(const Eigen::ArrayXXd& numberWhite, const Eigen::ArrayXXd& cumulWhite, const Eigen::ArrayXXd& numberBackground, const Eigen::ArrayXXd& cumulBackground, CodeLayout layout) {
+            int rows = numberWhite.rows();
+            int cols = numberWhite.cols();
+
+            // A coding cell is compared with its background and with the sure dots above and below it
+            auto cellSums = [&](int row, int col) {
+                DotSums sums;
+                sums.coding = cumulWhite(row, col);
+                sums.codingCount = numberWhite(row, col);
+                sums.background = cumulBackground(row, col);
+                sums.backgroundCount = numberBackground(row, col);
+                for (int neighbour : {row - 1, row + 1}) {
+                    bool inside = neighbour >= 0 && neighbour < rows;
+                    bool missing = neighbour % 3 == layout.missingRow && col % 3 == layout.missingCol;
+                    if (inside && !missing) {
+                        sums.reference += cumulWhite(neighbour, col);
+                        sums.referenceCount += numberWhite(neighbour, col);
+                    }
+                }
+                return sums;
+            };
+
+            AxisCode code;
+            code.sequence = Eigen::VectorXd::Zero(rows);
+            code.intensity = Eigen::ArrayXXd::Zero(rows, 3);
+            int votes = 0;
+            int agreeing = 0;
+
+            for (int row = layout.codingRow; row < rows; row += 3) {
+                std::vector<DotSums> cells;
+                for (int col = 0; col < cols; col++) {
+                    if (col % 3 != layout.codingCol) {
+                        cells.push_back(cellSums(row, col));
+                    }
+                }
+
+                DotSums rowSums;
+                for (const DotSums& cell : cells) {
+                    rowSums.add(cell);
+                }
+                if (!rowSums.complete()) {
+                    continue;
+                }
+                code.sequence(row) = rowSums.bit();
+                code.intensity.row(row) << rowSums.codingMean(), rowSums.backgroundMean(), rowSums.referenceMean();
+
+                for (const DotSums& cell : cells) {
+                    if (cell.complete()) {
+                        votes++;
+                        agreeing += cell.bit() == code.sequence(row);
+                    }
+                }
+            }
+
+            code.quality = votes > 0 ? 2.0 * agreeing / votes - 1.0 : 0.0;
+            return code;
+        }
     }
 
     void MegarenaThumbnail::getCodeSequence() {
-        int coding1 = codeOrientation(0);
-        int coding2 = codeOrientation(1);
-        int missing1 = codeOrientation(2);
-        int missing2 = codeOrientation(3);
+        CodeLayout layout = {(int) codeOrientation(0), (int) codeOrientation(1), (int) codeOrientation(2), (int) codeOrientation(3)};
 
-        int startIndex1 = 0;
-        int startIndex2 = 0;
-        int stopIndex1 = numberWhiteDots.rows();
-        int stopIndex2 = numberWhiteDots.cols();
-        
-        if (coding1 == 0) {
-            startIndex1 = 1;
-            sequence1(0) = 0;
-        }
+        AxisCode code1 = readCodingRows(numberWhiteDots, cumulWhiteDots, numberBackgroundDots, cumulBackgroundDots, layout);
+        sequence1 = code1.sequence;
+        codeIntensity1 = code1.intensity;
+        quality1 = code1.quality;
 
-        if (numberWhiteDots.rows() % 3 == coding1) {
-            stopIndex1 = numberWhiteDots.rows() - 1;
-            sequence1(numberWhiteDots.rows() - 1) = 0;
-        }
-
-        if (coding2 == 0) {
-            startIndex2 = 1;
-            sequence2(0) = 0;
-        }
-
-        if (numberWhiteDots.cols() % 3 == coding2) {
-            stopIndex2 = numberWhiteDots.cols() - 1;
-            sequence2(numberWhiteDots.cols() - 1) = 0;
-        }
-
-//        codeIntensity1.resize(stopIndex1 - startIndex1, 3); // Antoine version but wrong size in some case
-//        codeIntensity2.resize(stopIndex2 - startIndex2, 3);
-        codeIntensity1.resize(numberWhiteDots.rows(), 3); // Guillaume fix 
-        codeIntensity2.resize(numberWhiteDots.cols(), 3);
-        codeIntensity1.setConstant(0.0);
-        codeIntensity2.setConstant(0.0);
-
-        // sequence 1
-
-        //Pour contraste:
-        Eigen::VectorXd contrastVec1;
-        
-        for (int index1 = startIndex1; index1 < stopIndex1; index1++) {
-            if (index1 % 3 != coding1 % 3) {
-                sequence1(index1) = 0;
-            } else {
-                for (int index2 = startIndex2; index2 < stopIndex2; index2++) {
-                    numberBackRefDots1(index1) += numberBackgroundDots(index1, index2);
-                    cumulBackRefDots1(index1) += cumulBackgroundDots(index1, index2);
-                    // Ici on a deux point sur trois dans une direction qui sont cosid�r�s comme non codants
-                    if (index2 % 3 != coding2 % 3) {
-                        numberCodingDots1(index1) += numberWhiteDots(index1, index2);
-                        cumulCodingDots1(index1) += cumulWhiteDots(index1, index2);
-
-                        if ((index1 - 1) % 3 != missing1 % 3 || index2 % 3 != missing2 % 3) {
-                            numberWhiteRefDots1(index1) += numberWhiteDots(index1 - 1, index2);
-                            cumulWhiteRefDots1(index1) += cumulWhiteDots(index1 - 1, index2);
-                        }
-                        if (((index1 + 1) % 3 != missing1 % 3 || index2 % 3 != missing2 % 3) && index1 < numberWhiteRefDots1.rows() - 2) {
-                            numberWhiteRefDots1(index1) += numberWhiteDots(index1 + 1, index2);
-                            cumulWhiteRefDots1(index1) += cumulWhiteDots(index1 + 1, index2);
-                        }
-                    }
-                }
-
-                meanCodingDots1(index1) = cumulCodingDots1(index1) / numberCodingDots1(index1);
-                meanBackRefDots1(index1) = cumulBackRefDots1(index1) / numberBackRefDots1(index1);
-                meanWhiteRefDots1(index1) = cumulWhiteRefDots1(index1) / numberWhiteRefDots1(index1);
-
-                codeIntensity1(index1, 0) = meanCodingDots1(index1);
-                codeIntensity1(index1, 1) = meanBackRefDots1(index1);
-                codeIntensity1(index1, 2) = meanWhiteRefDots1(index1);
-
-                contrastVec1.conservativeResize(contrastVec1.rows() + 1, contrastVec1.cols());
-
-                contrastVec1(contrastVec1.rows() - 1) = (codeIntensity1(index1, 2) - codeIntensity1(index1, 1));
-
-
-                if (std::abs(meanCodingDots1(index1) - meanBackRefDots1(index1)) < std::abs(meanWhiteRefDots1(index1) - meanCodingDots1(index1))) {
-                    sequence1(index1) = -1;
-                } else {
-                    sequence1(index1) = 1;
-                }
-            }
-        }
-
-        // sequence 2
-
-        //Pour contraste:
-        Eigen::VectorXd contrastVec2;
-
-        for (int index2 = startIndex2; index2 < stopIndex2; index2++) {
-            if (index2 % 3 != coding2 % 3) {
-                sequence2(index2) = 0;
-            } else {
-                for (int index1 = startIndex1; index1 < stopIndex1; index1++) {
-                    numberBackRefDots2(index2) += numberBackgroundDots(index1, index2);
-                    cumulBackRefDots2(index2) += cumulBackgroundDots(index1, index2);
-                    // Ici on a deux point sur trois dans une direction qui sont cosid�r�s comme non codants
-                    if (index1 % 3 != coding1 % 3) {
-                        numberCodingDots2(index2) += numberWhiteDots(index1, index2);
-                        cumulCodingDots2(index2) += cumulWhiteDots(index1, index2);
-
-                        if ((index2 - 1) % 3 != missing2 % 3 || index1 % 3 != missing1 % 3) {
-                            numberWhiteRefDots2(index2) += numberWhiteDots(index1, index2 - 1);
-                            cumulWhiteRefDots2(index2) += cumulWhiteDots(index1, index2 - 1);
-                        }
-                        if (((index2 + 1) % 3 != missing2 % 3 || index1 % 3 != missing1 % 3) && index2 < numberWhiteRefDots2.rows() - 2) {
-                            numberWhiteRefDots2(index2) += numberWhiteDots(index1, index2 + 1);
-                            cumulWhiteRefDots2(index2) += cumulWhiteDots(index1, index2 + 1);
-                        }
-                    }
-                }
-
-                meanCodingDots2(index2) = cumulCodingDots2(index2) / numberCodingDots2(index2);
-                meanBackRefDots2(index2) = cumulBackRefDots2(index2) / numberBackRefDots2(index2);
-                meanWhiteRefDots2(index2) = cumulWhiteRefDots2(index2) / numberWhiteRefDots2(index2);
-
-                codeIntensity2(index2, 0) = meanCodingDots2(index2);
-                codeIntensity2(index2, 1) = meanBackRefDots2(index2);
-                codeIntensity2(index2, 2) = meanWhiteRefDots2(index2);
-
-                contrastVec2.conservativeResize(contrastVec2.rows() + 1, contrastVec2.cols());
-                contrastVec2(contrastVec2.rows() - 1) = (codeIntensity2(index2, 2) - codeIntensity2(index2, 1));
-
-
-                if (std::abs(meanCodingDots2(index2) - meanBackRefDots2(index2)) < std::abs(meanWhiteRefDots2(index2) - meanCodingDots2(index2))) {
-                    sequence2(index2) = -1;
-                } else {
-                    sequence2(index2) = 1;
-                }
-            }
-        }
-
-        // How stable the thumbnail is along each axis: every cell of a coding row
-        // (column) votes for its own bit, and the votes are checked against the
-        // row's (column's) bit.
-        auto cellMean = [](const Eigen::ArrayXXd& cumul, const Eigen::ArrayXXd& number, int row, int col) {
-            return number(row, col) > 0 ? cumul(row, col) / number(row, col) : std::nan("");
-        };
-        auto vote = [&](int row, int col, int neighbourA[2], int neighbourB[2]) {
-            double coding = cellMean(cumulWhiteDots, numberWhiteDots, row, col);
-            double background = cellMean(cumulBackgroundDots, numberBackgroundDots, row, col);
-            double whiteSum = 0.0;
-            int whiteCount = 0;
-            for (int* neighbour : {neighbourA, neighbourB}) {
-                int r = neighbour[0], c = neighbour[1];
-                bool inside = r >= 0 && c >= 0 && r < numberWhiteDots.rows() && c < numberWhiteDots.cols();
-                bool missingCorner = r % 3 == missing1 % 3 && c % 3 == missing2 % 3;
-                if (inside && !missingCorner && numberWhiteDots(r, c) > 0) {
-                    whiteSum += cellMean(cumulWhiteDots, numberWhiteDots, r, c);
-                    whiteCount++;
-                }
-            }
-            if (std::isnan(coding) || std::isnan(background) || whiteCount == 0) {
-                return 0;
-            }
-            double white = whiteSum / whiteCount;
-            return std::abs(coding - background) < std::abs(white - coding) ? -1 : 1;
-        };
-        auto quality = [](int agreeing, int votes) {
-            return votes > 0 ? 2.0 * agreeing / votes - 1.0 : 0.0;
-        };
-
-        int agreeing1 = 0, votes1 = 0;
-        for (int index1 = startIndex1; index1 < stopIndex1; index1++) {
-            if (index1 % 3 != coding1 % 3) {
-                continue;
-            }
-            for (int index2 = startIndex2; index2 < stopIndex2; index2++) {
-                if (index2 % 3 == coding2 % 3) {
-                    continue;
-                }
-                int before[2] = {index1 - 1, index2}, after[2] = {index1 + 1, index2};
-                int bit = vote(index1, index2, before, after);
-                if (bit != 0) {
-                    votes1++;
-                    agreeing1 += bit == sequence1(index1);
-                }
-            }
-        }
-        quality1 = quality(agreeing1, votes1);
-
-        int agreeing2 = 0, votes2 = 0;
-        for (int index2 = startIndex2; index2 < stopIndex2; index2++) {
-            if (index2 % 3 != coding2 % 3) {
-                continue;
-            }
-            for (int index1 = startIndex1; index1 < stopIndex1; index1++) {
-                if (index1 % 3 == coding1 % 3) {
-                    continue;
-                }
-                int before[2] = {index1, index2 - 1}, after[2] = {index1, index2 + 1};
-                int bit = vote(index1, index2, before, after);
-                if (bit != 0) {
-                    votes2++;
-                    agreeing2 += bit == sequence2(index2);
-                }
-            }
-        }
-        quality2 = quality(agreeing2, votes2);
+        AxisCode code2 = readCodingRows(numberWhiteDots.transpose(), cumulWhiteDots.transpose(), numberBackgroundDots.transpose(), cumulBackgroundDots.transpose(), layout.transposed());
+        sequence2 = code2.sequence;
+        codeIntensity2 = code2.intensity;
+        quality2 = code2.quality;
     }
 
     double MegarenaThumbnail::getQuality1() {
@@ -303,28 +172,15 @@ namespace vernier {
         computeThumbnail(phase1, phase2, patternArray, PI / 4.0);
 
         cell.getGlobalCell(numberWhiteDots, cumulWhiteDots);
-        this->codeOrientation = cell.getCodeOrientation();
-
-        //cv::Mat codingCellImage(10, 10, CV_64FC3);
-        //cell.guiDisplayCell(codingCellImage);
-        //cv::imshow("coding cell", codingCellImage);
+        codeOrientation = cell.getCodeOrientation();
         getCodeSequence();
-        
+
         int coding1 = codeOrientation(0);
         int coding2 = codeOrientation(1);
         int missing1 = codeOrientation(2);
         int missing2 = codeOrientation(3);
-
-        if ((missing1 + 1) % 3 == coding1) {
-            MSB1 = 1;
-        } else {
-            MSB1 = 0;
-        }
-        if ((missing2 + 1) % 3 == coding2) {
-            MSB2 = 1;
-        } else {
-            MSB2 = 0;
-        }
+        MSB1 = (missing1 + 1) % 3 == coding1;
+        MSB2 = (missing2 + 1) % 3 == coding2;
     }
 
     void MegarenaThumbnail::computeThumbnail(Eigen::ArrayXXd& phase1, Eigen::ArrayXXd& phase2, const Eigen::ArrayXXd& patternArray, double deltaPhase) {
@@ -659,100 +515,6 @@ namespace vernier {
         //cv::normalize(thumbnailImg, thumbnailImg, 1, 0, cv::NORM_MINMAX);
 
         //---------------------------------------------------------------------
-    }
-
-    void MegarenaThumbnail::drawSequence1Level(Eigen::ArrayXXd& codingLevelSecurity1, Eigen::ArrayXXd& codingLevelSecurity2) {
-        int rectWidth = 20;
-        Eigen::ArrayXXd meanWhiteDots = cumulWhiteDots / numberWhiteDots;
-        Eigen::ArrayXXd meanBackDots = cumulBackgroundDots / numberBackgroundDots;
-
-        for (int i = 0; i < meanWhiteDots.rows(); i++) {
-            for (int j = 0; j < meanWhiteDots.cols(); j++) {
-                if (std::isnan(meanWhiteDots(i, j))) {
-                    meanWhiteDots(i, j) = 0;
-                }
-                if (std::isnan(meanBackDots(i, j))) {
-                    meanBackDots(i, j) = 0;
-                }
-            }
-        }
-
-        cv::Mat sequence1Mat = cv::Mat(300, rectWidth * codeIntensity2.rows(), CV_64FC3);
-
-        for (int i = 5; i < codeIntensity2.rows() - 5; i++) {
-            if (codeIntensity2(i) < 200) {
-                cv::rectangle(sequence1Mat, cv::Point((i - 0.75) * rectWidth, 300), cv::Point((i + 1.75) * rectWidth, 300 - codeIntensity2(i, 2) * 300), cv::Scalar(0, 1, 1), cv::FILLED);
-                cv::rectangle(sequence1Mat, cv::Point((i - 0.75) * rectWidth, 300), cv::Point((i + 1.75) * rectWidth, 300 - codeIntensity2(i, 1) * 300), cv::Scalar(0, 1, 0), cv::FILLED);
-                cv::rectangle(sequence1Mat, cv::Point(i * rectWidth, 300), cv::Point((i + 1) * rectWidth, 300 - codeIntensity2(i, 0) * 300), cv::Scalar(1, 1, 0), cv::FILLED);
-
-                if (sequence2(i) != 0) {
-                    if (sequence2(i) == 1) {
-                        cv::putText(sequence1Mat, "1", cv::Point(i * rectWidth + 5, 60), cv::FONT_HERSHEY_COMPLEX, 0.75, cv::Scalar(1, 1, 1), 2);
-                    } else {
-                        cv::putText(sequence1Mat, "0", cv::Point(i * rectWidth + 5, 60), cv::FONT_HERSHEY_COMPLEX, 0.75, cv::Scalar(1, 1, 1), 2);
-                    }
-
-                    double codingLevel1 = (codeIntensity2(i, 0) - codeIntensity2(i, 1)) / (codeIntensity2(i, 2) - codeIntensity2(i, 1));
-
-                    double contrastLevel = (codeIntensity2(i, 2) - codeIntensity2(i, 1));
-
-                    codingLevelSecurity1.conservativeResize(codingLevelSecurity1.rows() + 1, codingLevelSecurity1.cols());
-
-                    codingLevelSecurity1(codingLevelSecurity1.rows() - 1, 0) = contrastLevel;
-                    codingLevelSecurity1(codingLevelSecurity1.rows() - 1, 1) = codingLevel1;
-                    codingLevelSecurity1(codingLevelSecurity1.rows() - 1, 2) = numberWhiteRefDots1(i - 1);
-                    codingLevelSecurity1(codingLevelSecurity1.rows() - 1, 3) = numberBackRefDots1(i - 1);
-                    codingLevelSecurity1(codingLevelSecurity1.rows() - 1, 4) = numberCodingDots1(i - 1);
-                    codingLevelSecurity1(codingLevelSecurity1.rows() - 1, 5) = codeIntensity2(i, 0);
-                    codingLevelSecurity1(codingLevelSecurity1.rows() - 1, 6) = codeIntensity2(i, 1);
-                    codingLevelSecurity1(codingLevelSecurity1.rows() - 1, 7) = codeIntensity2(i, 2);
-                    codingLevelSecurity1(codingLevelSecurity1.rows() - 1, 8) = sequence2(i);
-                    codingLevelSecurity1(codingLevelSecurity1.rows() - 1, 9) = i;
-                    codingLevelSecurity1(codingLevelSecurity1.rows() - 1, 10) = sequence2.rows();
-                }
-            }
-        }
-
-        cv::putText(sequence1Mat, "sequence 1", cv::Point(20, 20), cv::FONT_HERSHEY_COMPLEX, 0.75, cv::Scalar(1, 1, 1), 1);
-        cv::imshow("sequence1levels", sequence1Mat);
-
-        cv::Mat sequence2Mat = cv::Mat(300, rectWidth * codeIntensity1.rows(), CV_64FC3);
-
-        for (int i = 5; i < codeIntensity1.rows() - 5; i++) {
-            if (codeIntensity1(i) < 200) {
-                cv::rectangle(sequence2Mat, cv::Point((i - 0.75) * rectWidth, 300), cv::Point((i + 1.75) * rectWidth, 300 - codeIntensity1(i, 2) * 300), cv::Scalar(0, 1, 1), cv::FILLED);
-                cv::rectangle(sequence2Mat, cv::Point((i - 0.75) * rectWidth, 300), cv::Point((i + 1.75) * rectWidth, 300 - codeIntensity1(i, 1) * 300), cv::Scalar(0, 1, 0), cv::FILLED);
-                cv::rectangle(sequence2Mat, cv::Point(i * rectWidth, 300), cv::Point((i + 1) * rectWidth, 300 - codeIntensity1(i, 0) * 300), cv::Scalar(1, 0, 1), cv::FILLED);
-
-                if (sequence1(i) != 0) {
-                    if (sequence1(i) == 1) {
-                        cv::putText(sequence2Mat, "1", cv::Point(i * rectWidth + 5, 60), cv::FONT_HERSHEY_COMPLEX, 0.75, cv::Scalar(1, 1, 1), 2);
-                    } else {
-                        cv::putText(sequence2Mat, "0", cv::Point(i * rectWidth + 5, 60), cv::FONT_HERSHEY_COMPLEX, 0.75, cv::Scalar(1, 1, 1), 2);
-                    }
-                    double codingLevel2 = (codeIntensity1(i, 0) - codeIntensity1(i, 1)) / (codeIntensity1(i, 2) - codeIntensity1(i, 1));
-
-                    codingLevelSecurity2.conservativeResize(codingLevelSecurity2.rows() + 1, codingLevelSecurity2.cols());
-
-                    double contrastLevel = (codeIntensity1(i, 2) - codeIntensity1(i, 1));
-
-                    codingLevelSecurity2(codingLevelSecurity2.rows() - 1, 0) = contrastLevel;
-                    codingLevelSecurity2(codingLevelSecurity2.rows() - 1, 1) = codingLevel2;
-                    codingLevelSecurity2(codingLevelSecurity2.rows() - 1, 2) = numberWhiteRefDots2(i - 2);
-                    codingLevelSecurity2(codingLevelSecurity2.rows() - 1, 3) = numberBackRefDots2(i - 2);
-                    codingLevelSecurity2(codingLevelSecurity2.rows() - 1, 4) = numberCodingDots2(i - 2);
-                    codingLevelSecurity2(codingLevelSecurity2.rows() - 1, 5) = codeIntensity1(i, 0);
-                    codingLevelSecurity2(codingLevelSecurity2.rows() - 1, 6) = codeIntensity1(i, 1);
-                    codingLevelSecurity2(codingLevelSecurity2.rows() - 1, 7) = codeIntensity1(i, 2);
-                    codingLevelSecurity2(codingLevelSecurity2.rows() - 1, 8) = sequence1(i);
-                    codingLevelSecurity2(codingLevelSecurity2.rows() - 1, 9) = i;
-                    codingLevelSecurity2(codingLevelSecurity2.rows() - 1, 10) = sequence1.rows();
-
-                }
-            }
-        }
-        cv::putText(sequence2Mat, "sequence 2", cv::Point(20, 20), cv::FONT_HERSHEY_COMPLEX, 0.75, cv::Scalar(1, 1, 1), 1);
-        cv::imshow("sequence2levels", sequence2Mat);
     }
 
     void MegarenaThumbnail::showSequences(cv::Mat& sequencesBiDir) {
