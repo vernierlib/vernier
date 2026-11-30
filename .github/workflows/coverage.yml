@@ -42,7 +42,9 @@ jobs:
 
       # Whether a PR lowers coverage too much is decided by Codecov (see
       # codecov.yml), which posts it as a status check on the PR.
+      # Fork PRs get no secrets, so they are not uploaded.
       - uses: codecov/codecov-action@v5
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         with:
           files: coverage.xml
           disable_search: true
