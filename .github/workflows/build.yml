@@ -208,9 +208,9 @@ jobs:
       fail-fast: false
       matrix:
         release: [R2024a, R2025a, R2026a]
-        # windows-2022 for its Visual Studio 2022 and macos-15 for its Xcode 16,
-        # the toolchains whose headers the parser of every release reads
-        os: [ubuntu-24.04, windows-2022, macos-15]
+        # windows-2022 for its Visual Studio 2022, whose headers the parser of
+        # every release reads
+        os: [ubuntu-24.04, windows-2022, macos-latest]
         include:
           - os: ubuntu-24.04
             label: Ubuntu 24.04
@@ -218,7 +218,7 @@ jobs:
           - os: windows-2022
             label: Windows
             platform: windows
-          - os: macos-15
+          - os: macos-latest
             label: macOS
             platform: macos
           - os: ubuntu-24.04
@@ -230,6 +230,12 @@ jobs:
           - os: ubuntu-24.04
             release: R2024a
             gcc: 12
+          # the only release whose parser reads the headers of the Xcode 26 the
+          # macOS runners ship, hence the only one packaged for macOS
+          - os: macos-latest
+            release: R2026b
+            label: macOS
+            platform: macos
         # the parsers of releases before R2026a do not read the current Visual
         # Studio 2022 headers, and the toolset of their time cannot be selected
         exclude:
@@ -237,6 +243,12 @@ jobs:
             release: R2024a
           - os: windows-2022
             release: R2025a
+          - os: macos-latest
+            release: R2024a
+          - os: macos-latest
+            release: R2025a
+          - os: macos-latest
+            release: R2026a
 
     steps:
       - uses: actions/checkout@v5
