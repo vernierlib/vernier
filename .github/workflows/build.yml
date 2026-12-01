@@ -206,49 +206,37 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
+      # The parser Matlab reads the header with only knows the system headers of
+      # its time, which decides the releases each runner can build: GCC 12 for
+      # R2024a on Ubuntu 24.04, Visual Studio 2022 (windows-2022) for R2026a
+      # only, Xcode 26 (macos-latest) for R2026b only.
       matrix:
-        release: [R2024a, R2025a, R2026a]
-        # windows-2022 for its Visual Studio 2022, whose headers the parser of
-        # every release reads
-        os: [ubuntu-24.04, windows-2022, macos-latest]
         include:
-          - os: ubuntu-24.04
+          - release: R2024a
+            os: ubuntu-24.04
             label: Ubuntu 24.04
             platform: linux
-          - os: windows-2022
+            gcc: 12
+          - release: R2025a
+            os: ubuntu-24.04
+            label: Ubuntu 24.04
+            platform: linux
+          - release: R2026a
+            os: ubuntu-24.04
+            label: Ubuntu 24.04
+            platform: linux
+          - release: latest
+            os: ubuntu-24.04
+            label: Ubuntu 24.04
+            platform: linux
+          - release: R2026a
+            os: windows-2022
             label: Windows
             platform: windows
-          - os: macos-latest
+          - release: R2026b
+            os: macos-latest
             label: macOS
             platform: macos
-          - os: ubuntu-24.04
-            release: latest
-            label: Ubuntu 24.04
-            platform: linux
-          # the parser of R2024a predates the glibc of Ubuntu 24.04, whose headers
-          # only spell out the _FloatN types for compilers older than GCC 13
-          - os: ubuntu-24.04
-            release: R2024a
-            gcc: 12
-          # the only release whose parser reads the headers of the Xcode 26 the
-          # macOS runners ship, hence the only one packaged for macOS
-          - os: macos-latest
-            release: R2026b
-            label: macOS
-            platform: macos
-        # the parsers of releases before R2026a do not read the current Visual
-        # Studio 2022 headers, and the toolset of their time cannot be selected
-        exclude:
-          - os: windows-2022
-            release: R2024a
-          - os: windows-2022
-            release: R2025a
-          - os: macos-latest
-            release: R2024a
-          - os: macos-latest
-            release: R2025a
-          - os: macos-latest
-            release: R2026a
 
     steps:
       - uses: actions/checkout@v5
