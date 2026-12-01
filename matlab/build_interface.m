@@ -37,24 +37,35 @@ end
 
 % the interface has to find the library at run time: Windows searches the PATH,
 % the others get the directory recorded in the interface
+options = {'Libraries', library, 'PackageName', 'vernier', 'OutputFolder', outputDir, ...
+    'OverwriteExistingDefinitionFiles', true, 'Verbose', true};
 if ispc
     setenv('PATH', [libraryDir pathsep getenv('PATH')]);
-    linkerFlags = '';
 else
-    linkerFlags = ['-Wl,-rpath,' libraryDir];
+    options = [options, {'AdditionalLinkerFlags', ['-Wl,-rpath,' libraryDir]}];
 end
 
-clibgen.generateLibraryDefinition(header, 'Libraries', library, ...
-    'PackageName', 'vernier', 'OutputFolder', outputDir, ...
-    'OverwriteExistingDefinitionFiles', true, 'Verbose', true, ...
-    'AdditionalLinkerFlags', linkerFlags);
+try
+    clibgen.generateLibraryDefinition(header, options{:});
+catch err
+    % the parser of Matlab releases up to R2024a does not know the _FloatN types
+    % of recent glibc headers, which these macros replace with the usual types
+    if ~contains(err.message, '_Float')
+        rethrow(err);
+    end
+    macros = ["_Float32=float", "_Float64=double", "_Float32x=double", ...
+        "_Float64x=long double", "_Float128=long double"];
+    clibgen.generateLibraryDefinition(header, options{:}, 'DefinedMacros', macros);
+end
 
-% a definition left to complete means clibgen did not understand a part of the
-% header, which would silently vanish from the interface
+% clibgen comments out the definitions it could not complete, with placeholders
+% to fill in: such a construct would silently vanish from the interface
 definition = fullfile(outputDir, 'definevernier.m');
 text = fileread(definition);
-if contains(text, '<SHAPE>') || contains(text, '<MLTYPE>') || contains(text, '<DIRECTION>')
-    error('vernier:build', 'Some definitions in %s need completing, see the output of clibgen above.', definition);
+incomplete = regexp(text, '^\s*%\s*\w+\(.*<(SHAPE|MLTYPE|DIRECTION)>', 'match', 'lineanchors');
+if ~isempty(incomplete)
+    error('vernier:build', 'Some definitions in %s need completing, see the output of clibgen above:\n%s', ...
+        definition, strjoin(incomplete, newline));
 end
 
 previous = cd(outputDir);

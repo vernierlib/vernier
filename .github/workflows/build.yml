@@ -323,10 +323,12 @@ jobs:
 
       # On macOS, Matlab runs its own OpenMP runtime and Homebrew's OpenCV brings
       # another, which the runtime refuses (OMP Error #15) unless told otherwise.
+      - name: Allow the duplicate OpenMP runtime (macOS)
+        if: runner.os == 'macOS'
+        run: echo "KMP_DUPLICATE_LIB_OK=TRUE" >> "$GITHUB_ENV"
+
       - name: Build the interface and test
         uses: matlab-actions/run-command@v3
-        env:
-          KMP_DUPLICATE_LIB_OK: ${{ runner.os == 'macOS' && 'TRUE' || '' }}
         with:
           command: cd('build/matlab'); build_interface; test_vernier; vernier_example
 
