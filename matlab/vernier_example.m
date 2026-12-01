@@ -17,7 +17,7 @@ detector = clib.vernier.MegarenaPatternDetector(9, 12);  % physical period (um),
 if clib.vernier.cudaAvailable()                          % library built with CUDA and a device is present
     detector.setBackend(clib.vernier.Backend.CUDA);
 end
-detector.compute(gray(:), size(gray, 1), size(gray, 2));
+detector.compute(toVector(gray), size(gray, 1), size(gray, 2));
 
 if detector.patternFound()
     pose = detector.get2DPose();
@@ -32,7 +32,7 @@ image = imread('HPCodeImage_20um.png');
 gray = double(image(:, :, 2)) / 255;
 
 detector = clib.vernier.HPCodePatternDetector(20.0, 33, 256);   % physical period (um), code size (half periods), snapshot size (pixels)
-detector.compute(gray(:), size(gray, 1), size(gray, 2));
+detector.compute(toVector(gray), size(gray, 1), size(gray, 2));
 
 ids = reshape(int32(detector.getMarkerIds()), 1, []);
 fprintf('Found %d HP codes\n', numel(ids));
@@ -46,7 +46,7 @@ image = imread('stampPatternImage_15um.jpg');
 gray = double(image(:, :, 2)) / 255;
 
 detector = clib.vernier.StampPatternDetector(15.0, 'stampPattern.png', 820);   % physical period (um), bitmap, snapshot size (pixels)
-detector.compute(gray(:), size(gray, 1), size(gray, 2));
+detector.compute(toVector(gray), size(gray, 1), size(gray, 2));
 
 for id = reshape(int32(detector.getMarkerIds()), 1, [])
     fprintf('Stamp %d at %s\n', id, detector.get2DPose(id).toString());
@@ -59,7 +59,7 @@ image = double(imread(fullfile('data', 'periodicPattern.pgm'))) / 255;
 detector = clib.vernier.PeriodicPatternDetector(15.0);   % physical period
 detector.setSigma(1.0);
 detector.setCropFactor(0.4);
-detector.compute(image(:), size(image, 1), size(image, 2));
+detector.compute(toVector(image), size(image, 1), size(image, 2));
 
 if detector.patternFound()
     pose = detector.get2DPose();
@@ -67,4 +67,10 @@ if detector.patternFound()
     fprintf('Estimated pose: %s\n', pose.toString());
 else
     fprintf('Pattern not found...\n');
+end
+
+%% The pixels as the interface takes them: a clib array in column-major order
+
+function pixels = toVector(image)
+pixels = clibConvertArray("clib.vernier.Double", reshape(image, 1, []));
 end

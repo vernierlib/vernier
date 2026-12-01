@@ -62,18 +62,21 @@ interface bound to the installed library.
 image = imread('megarenaPatternImage_12bits_9um.jpg');
 gray = double(image(:, :, 2)) / 255;                     % 2-D double matrix in [0, 1], here the green channel
 
+pixels = clibConvertArray("clib.vernier.Double", gray(:).');
+
 detector = clib.vernier.MegarenaPatternDetector(9, 12);  % physical period (um), code size (bits)
-detector.compute(gray(:), size(gray, 1), size(gray, 2));
+detector.compute(pixels, size(gray, 1), size(gray, 2));
 if detector.patternFound()
     disp(detector.get2DPose().toString())
 end
 ```
 
-Images are handed over as a column vector of doubles in [0, 1] with the number
-of rows and columns, which is `image(:)` and `size(image)` for a 2-D matrix:
-Matlab and the library both store images column by column, so no transposition
-is involved. Convert integer images with `double(image) / 255` (or `65535`) and
-RGB ones to grayscale first.
+Images are handed over as the pixels in [0, 1], in the order `image(:)` gives
+them, with the number of rows and columns: Matlab and the library both store
+images column by column, so no transposition is involved. The pixels go
+through `clibConvertArray`, which makes the `clib.array` the `std::vector`
+argument stands for. Convert integer images with `double(image) / 255` (or
+`65535`) and RGB ones to grayscale first.
 
 ## Exposed API
 
@@ -144,20 +147,12 @@ release of Matlab on Linux, Windows and macOS (the `matlab` job).
 - On Linux, Matlab loads its own copies of common libraries (libstdc++,
   libcurl, libxml2, ...) before the system ones, and loading the interface
   fails with a message such as `version 'CURL_OPENSSL_4' not found` when the
-  library or a dependency of OpenCV needs the system version. Preload the
-  system libraries when starting Matlab, for instance every dependency of
-  `libvernier_matlab.so` that Matlab also ships:
+  library or a dependency of OpenCV needs a symbol version Matlab's copy lacks.
+  `matlab_preload.sh` finds those libraries, and only those, since preloading
+  the others would break Matlab itself:
 
   ```bash
-  root=/usr/local/MATLAB/R2026a
-  preload=""
-  for lib in $(ldd libvernier_matlab.so | awk '/=> \//{print $3}'); do
-    name=$(basename "$lib")
-    if [ -e "$root/bin/glnxa64/$name" ] || [ -e "$root/sys/os/glnxa64/$name" ]; then
-      preload="$preload${preload:+:}$lib"
-    fi
-  done
-  LD_PRELOAD="$preload" matlab
+  LD_PRELOAD=$(./matlab_preload.sh libvernier_matlab.so /usr/local/MATLAB/R2026a) matlab
   ```
 
   The `matlab` job of the GitHub workflow does the same.

@@ -42,8 +42,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set_target_properties(vernier_matlab PROPERTIES LINK_FLAGS "-Wl,--exclude-libs,ALL")
 endif()
 
-# the header clibgen reads, the build script, the tests and the example
-foreach(file VernierMatlab.hpp build_interface.m test_vernier.m vernier_example.m)
+# the header clibgen reads, the build script, the tests, the example and the
+# Linux preload helper
+foreach(file VernierMatlab.hpp build_interface.m test_vernier.m vernier_example.m matlab_preload.sh)
   configure_file(${CMAKE_CURRENT_SOURCE_DIR}/${file} ${CMAKE_CURRENT_BINARY_DIR}/${file} COPYONLY)
 endforeach(file)
 
@@ -75,3 +76,4 @@ endif()
 
 install(TARGETS vernier_matlab DESTINATION lib)
 install(FILES VernierMatlab.hpp build_interface.m DESTINATION matlab)
+install(PROGRAMS matlab_preload.sh DESTINATION matlab)

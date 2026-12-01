@@ -54,7 +54,7 @@ catch err
         rethrow(err);
     end
     macros = ["_Float32=float", "_Float64=double", "_Float32x=double", ...
-        "_Float64x=long double", "_Float128=long double"];
+        "_Float64x=double", "_Float128=double"];
     clibgen.generateLibraryDefinition(header, options{:}, 'DefinedMacros', macros);
 end
 

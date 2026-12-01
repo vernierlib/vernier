@@ -193,8 +193,8 @@ function testErrors()
 assertError(@() clib.vernier.newDetector("NoSuchPattern"));
 assertError(@() clib.vernier.loadDetector("no_such_file.json"));
 detector = clib.vernier.PeriodicPatternDetector(15);
-assertError(@() detector.compute(zeros(0, 1), 0, 0));
-assertError(@() detector.compute(zeros(16, 1), 4, 8));
+assertError(@() detector.compute(toVector(zeros(0, 1)), 0, 0));
+assertError(@() detector.compute(toVector(zeros(16, 1)), 4, 8));
 assertError(@() clib.vernier.StampPatternDetector(5, 'no_such_file.png', 460));
 assertError(@() clib.vernier.HPCodePatternDetector(8, 34, 256));
 % only stamp and HP code detectors have markers
@@ -229,7 +229,13 @@ end
 if ndims(image) == 3
     image = 0.299 * image(:, :, 1) + 0.587 * image(:, :, 2) + 0.114 * image(:, :, 3);
 end
-detector.compute(image(:), size(image, 1), size(image, 2));
+detector.compute(toVector(image), size(image, 1), size(image, 2));
+end
+
+function pixels = toVector(image)
+% The std::vector<double> argument as Matlab accepts it: a clib array built
+% from the pixels in column-major order (what image(:) gives).
+pixels = clibConvertArray("clib.vernier.Double", reshape(image, 1, []));
 end
 
 function ids = markerIds(detector)

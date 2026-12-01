@@ -303,22 +303,13 @@ jobs:
 
       # On Linux, Matlab ships its own copies of many system libraries (libstdc++,
       # libcurl, libxml2, ...) and loads them first, so vernier_matlab and the
-      # libraries behind Ubuntu's OpenCV would be bound to versions that are not
-      # the ones they were linked against, which fails on their symbol versions.
-      # Every dependency of vernier_matlab that Matlab also ships is preloaded
-      # from the system instead.
-      - name: Preload the system libraries Matlab duplicates (Linux)
+      # libraries behind Ubuntu's OpenCV fail to load when they need a symbol
+      # version Matlab's copy lacks. Those libraries are preloaded from the system.
+      - name: Preload the system libraries Matlab lacks versions of (Linux)
         if: runner.os == 'Linux'
         run: |
           root=$(dirname "$(dirname "$(readlink -f "$(which matlab)")")")
-          preload=""
-          for lib in $(ldd build/matlab/libvernier_matlab.so | awk '/=> \//{print $3}'); do
-            name=$(basename "$lib")
-            if [ -e "$root/bin/glnxa64/$name" ] || [ -e "$root/sys/os/glnxa64/$name" ]; then
-              preload="$preload${preload:+:}$lib"
-            fi
-          done
-          echo "Preloading: $preload"
+          preload=$(matlab/matlab_preload.sh build/matlab/libvernier_matlab.so "$root")
           echo "LD_PRELOAD=$preload" >> "$GITHUB_ENV"
 
       # On macOS, Matlab runs its own OpenMP runtime and Homebrew's OpenCV brings
