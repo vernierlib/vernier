@@ -230,6 +230,13 @@ jobs:
           - os: ubuntu-24.04
             release: R2024a
             gcc: 12
+        # the parsers of releases before R2026a do not read the current Visual
+        # Studio 2022 headers, and the toolset of their time cannot be selected
+        exclude:
+          - os: windows-2022
+            release: R2024a
+          - os: windows-2022
+            release: R2025a
 
     steps:
       - uses: actions/checkout@v5

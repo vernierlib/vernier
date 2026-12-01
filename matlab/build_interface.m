@@ -41,10 +41,6 @@ options = {'Libraries', library, 'PackageName', 'vernier', 'OutputFolder', outpu
     'OverwriteExistingDefinitionFiles', true, 'Verbose', true};
 if ispc
     setenv('PATH', [libraryDir pathsep getenv('PATH')]);
-    % the parser of Matlab releases before R2026a claims to support the static
-    % call operators of C++23 but cannot read them in recent Visual Studio
-    % headers, so the feature is hidden from it
-    options = [options, {'UndefinedMacros', "__cpp_static_call_operator"}];
 else
     options = [options, {'AdditionalLinkerFlags', ['-Wl,-rpath,' libraryDir]}];
 end

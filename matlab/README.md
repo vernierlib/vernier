@@ -16,7 +16,8 @@ bindings.
 
 The GitHub workflow builds the interface for several Matlab releases on Linux,
 Windows and macOS, and publishes each as an artifact of the `matlab` job named
-`vernier-matlab-<release>-<platform>`. An interface built with a release runs on
+`vernier-matlab-<release>-<platform>`: R2024a, R2025a and R2026a on Linux and
+macOS, R2026a on Windows (see below). An interface built with a release runs on
 later releases too, not on earlier ones. Download the one for your release or
 an earlier one, unpack it anywhere, then in Matlab:
 
@@ -46,9 +47,9 @@ make vernier_matlab
 Matlab then generates and compiles the interface, which needs a C++ compiler
 Matlab supports (`mex -setup C++`), the same one the library was built with.
 The parser Matlab reads the header with only knows the system headers of its
-time: R2024a wants a GCC older than 13 on Linux, and releases before R2026a
-need the static call operators of C++23 hidden from them in recent Visual
-Studio headers on Windows, which `build_interface` does.
+time: on Linux, R2024a wants a GCC older than 13, and on Windows, releases
+before R2026a want the Visual Studio 2022 toolset of their time rather than
+the current one.
 
 ```matlab
 cd build/matlab
