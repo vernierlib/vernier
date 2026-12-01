@@ -144,7 +144,7 @@ Both backends compute in double precision and give the same results.
 
 Run one of the demo files from the [examples page](https://vernierlib.github.io/vernier/examples.html)
 
-The library can also be used from other languages: through the C API of the `c` directory, which any language able to load a C shared library can call (see [c/README.md](c/README.md)), and from Matlab through the bindings of the `matlab` directory, which are built on top of it (see [matlab/README.md](matlab/README.md)).
+The library can also be used from other languages: through the C API of the `c` directory, which any language able to load a C shared library can call (see [c/README.md](c/README.md)), and from Matlab through the interface of the `matlab` directory, which Matlab generates from a C++ header (see [matlab/README.md](matlab/README.md)).
 
 ## Licence
 

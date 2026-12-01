@@ -1,9 +1,10 @@
-# VERNIER Matlab bindings
+# VERNIER Matlab interface
 
-The `+vernier` package exposes the pattern detectors of the VERNIER library to
-Matlab. It calls the [C API](../c/README.md) through `loadlibrary`, so there is
-nothing to compile for Matlab itself: the bindings are plain `.m` files, and the
-only binary they need is `vernier_c`, the shared library of the C API.
+Matlab generates its own bindings to the pattern detectors from one C++ header,
+[VernierMatlab.hpp](VernierMatlab.hpp), with its C++ interface generator
+(`clibgen`). The result is the `clib.vernier` package: the detectors appear as
+Matlab classes with the methods of the header, and nothing is written by hand on
+the Matlab side.
 
 It covers detection of every kind of pattern (periodic, megarena, bitmap, stamp
 and HP code): build a detector, hand it an image, read back the pose of the
@@ -11,9 +12,30 @@ pattern. The layouts, which describe and render patterns and export them for
 manufacturing, are only available through the C++ classes and the Python
 bindings.
 
-## Building
+## Installing a packaged interface
 
-Only the C API has to be built (`-DBUILD_C_API=ON`, the default):
+The GitHub workflow builds the interface for several Matlab releases on Linux,
+Windows and macOS, and publishes each as an artifact of the `matlab` job named
+`vernier-matlab-<release>-<platform>`. An interface built with a release runs on
+later releases too, not on earlier ones. Download the one for your release or
+an earlier one, unpack it anywhere, then in Matlab:
+
+```matlab
+addpath('/path/to/vernier-matlab-R2026a-linux/vernier')
+```
+
+The interface loads `vernier_matlab`, the shared library of the header, which
+sits next to the `vernier` folder, and that library loads OpenCV: install OpenCV
+with your package manager (see the main README). On Windows, put both the
+unpacked folder and the OpenCV `bin` folder on the `PATH` before starting
+Matlab. On Linux and macOS, start Matlab with `LD_LIBRARY_PATH` (or
+`DYLD_LIBRARY_PATH`) pointing at the unpacked folder, or copy
+`libvernier_matlab.so` next to the other libraries of your system.
+
+## Building the interface yourself
+
+CMake builds the shared library (`-DBUILD_MATLAB_BINDINGS=ON`, the default) and
+gathers it with the header, the scripts and the test images in `build/matlab`:
 
 ```bash
 mkdir -p build && cd build
@@ -21,129 +43,115 @@ cmake ..
 make vernier_matlab
 ```
 
-`build/matlab/` then holds the `+vernier` package, a copy of the C API library
-and its header, `test_vernier.m`, `vernier_example.m` and the test images. Add
-that directory to the Matlab path:
+Matlab then generates and compiles the interface, which needs a C++ compiler
+Matlab supports (`mex -setup C++`), the same one the library was built with:
 
 ```matlab
-addpath('/path/to/vernier/build/matlab')
+cd build/matlab
+build_interface          % writes build/matlab/vernier and adds it to the path
 ```
 
-`make install` copies the package and the header to `<prefix>/matlab`, next to
-the library in `<prefix>/lib`.
-
-By default the package loads the library and the header sitting beside it. To
-use another build, load it explicitly before the first call:
-
-```matlab
-vernier.Library.load('/path/to/libvernier_c.so', '/path/to/vernier.h')
-```
+`build_interface` records where `libvernier_matlab` is, so nothing else is
+needed at run time on Linux and macOS as long as the library stays there. After
+`make install`, `build_interface('<prefix>/lib', '<somewhere>')` builds an
+interface bound to the installed library.
 
 ## Usage
 
 ```matlab
-% A camera image, straight from imread
 image = imread('megarenaPatternImage_12bits_9um.jpg');
+gray = double(image(:, :, 2)) / 255;                     % 2-D double matrix in [0, 1], here the green channel
 
-detector = vernier.MegarenaPatternDetector(9, 12);   % physical period (um), code size (bits)
-detector.compute(image);
+detector = clib.vernier.MegarenaPatternDetector(9, 12);  % physical period (um), code size (bits)
+detector.compute(gray(:), size(gray, 1), size(gray, 2));
 if detector.patternFound()
-    disp(detector.get2DPose())
+    disp(detector.get2DPose().toString())
 end
 ```
 
-Images are 2-D matrices. As with the C++ interface, `double` and `single`
-images are expected in [0, 1], `uint8` and `uint16` images are scaled to
-[0, 1] and RGB images are converted to grayscale, so the output of `imread` can
-be passed directly.
+Images are handed over as a column vector of doubles in [0, 1] with the number
+of rows and columns, which is `image(:)` and `size(image)` for a 2-D matrix:
+Matlab and the library both store images column by column, so no transposition
+is involved. Convert integer images with `double(image) / 255` (or `65535`) and
+RGB ones to grayscale first.
 
 ## Exposed API
 
-- `vernier.Pose` — value class with `x, y, z, alpha, beta, gamma, pixelSize,
-  is3D` (2D and 3D constructors), `toString()`,
-  `getCameraToPatternTransformationMatrix()`,
-  `getPatternToCameraTransformationMatrix()`.
-- `vernier.PatternDetector` — base class of the detectors: `compute(image)`,
-  `patternFound()`, `patternCount()`, `get2DPose()`, `get3DPose()`,
-  `getAll3DPoses()`, `setBackend(backend)`, `getBackend()`, `getClassname()`,
-  `toString()`, `getDescription()`, `getAuthor()`, `getDate()`, `getUnit()`.
-  - `vernier.PeriodicPatternDetector(physicalPeriod)` — adds `setSigma`,
-    `setCropFactor`, `setMinFrequency`, `setMaxFrequency`, `setMinPeakPower`,
-    `setSmoothingKernelSize`, `setPhysicalPeriod`, `getPhysicalPeriod`,
-    `get3DPosePerspective(focalLength)`.
-  - `vernier.MegarenaPatternDetector(physicalPeriod, codeSize)`.
-  - `vernier.BitmapPatternDetector(physicalPeriod, filename)` — the bitmap is
-    read from a PNG file.
-  - `vernier.StampPatternDetector(physicalPeriod, filename, snapshotSize)` —
-    adds `addBitmap(filename)`.
-  - `vernier.HPCodePatternDetector(physicalPeriod[, numberHalfPeriods, snapshotSize])`.
+Everything in [VernierMatlab.hpp](VernierMatlab.hpp), under `clib.vernier`:
+
+- `Pose` with `x, y, z, alpha, beta, gamma, pixelSize, is3D`, constructors for
+  2D and 3D poses, `toString()`, and the two transformation matrices as 16
+  values to `reshape(..., 4, 4)`.
+- `PatternDetector`, the base class: `compute(image, rows, cols)`,
+  `patternFound([id])`, `patternCount()`, `get2DPose([id])`,
+  `get3DPose([id])`, `getAll3DPoses([id])`, `getMarkerIds()`,
+  `setBackend(backend)`, `getBackend()`, `getClassname()`, `toString()`,
+  `getDescription()`, `getAuthor()`, `getDate()`, `getUnit()`.
+  - `PeriodicPatternDetector(physicalPeriod)` adds `get3DPosePerspective`,
+    `setPhysicalPeriod`, `getPhysicalPeriod`, `setSigma`, `setCropFactor`,
+    `setMinFrequency`, `setMaxFrequency`, `setMinPeakPower`,
+    `setSmoothingKernelSize`.
+  - `MegarenaPatternDetector(physicalPeriod, codeSize)`.
+  - `BitmapPatternDetector(physicalPeriod, filename)`.
+  - `StampPatternDetector(physicalPeriod, filename, snapshotSize)` adds
+    `addBitmap(filename)`.
+  - `HPCodePatternDetector(physicalPeriod, numberHalfPeriods, snapshotSize)`.
   - Stamp and HP code detectors locate every marker of an image:
     `getMarkerIds()` lists their ids, to be passed to `patternFound(id)` and
-    `get2DPose(id)`, and `getMarkers()` returns a `containers.Map` from id to
-    pose.
-- `vernier.Detector.newInstance(classname[, backend])`,
-  `vernier.Detector.loadFromJSON(filename[, backend])` — factories returning
-  the class matching the kind of pattern.
-- `vernier.cudaAvailable()` — true if the `'CUDA'` backend can be selected.
-- `vernier.Library` — `load()`, `unload()`, `version()`; used by the classes
-  above, and to point them at another build of the library.
+    `get2DPose(id)`.
+- `newDetector(classname[, backend])` and `loadDetector(filename[, backend])`,
+  the factories, returning a `PeriodicPatternDetector` whatever the kind of
+  pattern, as every detector of the library is a periodic one.
+- `Backend.CPU` and `Backend.CUDA`, `cudaAvailable()`, `version()`.
 
-Errors from the library are raised with the identifier `vernier:error`.
-
-Detectors are handle objects: the underlying detector is freed when the last
-reference is cleared. Clear them before `vernier.Library.unload()`.
+Vectors come back as `clib.array.vernier.*` objects: convert them with
+`double(...)` or `int32(...)`, or index them directly. Errors raised by the
+library are Matlab errors carrying the message of the C++ exception.
 
 ## CUDA backend
 
 When the library is built with `-DUSE_CUDA=ON`, the phase computation can run on
-a CUDA device. The backend is selected at runtime, as the string `'CPU'` or
-`'CUDA'`, and the CPU stays the default:
+a CUDA device. The backend is selected at runtime and the CPU stays the default:
 
 ```matlab
-detector = vernier.MegarenaPatternDetector(9, 12);
-if vernier.cudaAvailable()          % built with CUDA and a device is present
-    detector.setBackend('CUDA');
+detector = clib.vernier.MegarenaPatternDetector(9, 12);
+if clib.vernier.cudaAvailable()           % built with CUDA and a device is present
+    detector.setBackend(clib.vernier.Backend.CUDA);
 end
 ```
 
-The factories take the backend as an optional last argument, e.g.
-`vernier.Detector.loadFromJSON('pattern.json', 'CUDA')`. Selecting CUDA without
-CUDA support or without a device raises a `vernier:error` and leaves the
-detector on its current backend.
+Selecting CUDA without CUDA support or without a device raises an error and
+leaves the detector on its current backend.
 
 ## Tests
 
 ```bash
 cd build
-ctest -R TestMatlabBindings --output-on-failure
+ctest -R TestMatlabInterface --output-on-failure
 ```
 
-or, from `build/matlab`, `matlab -batch test_vernier`. The GitHub workflow runs
-them with Matlab on Linux, Windows and macOS (in the `matlab` job).
-
-The tests detect patterns in the images of `data/`, rendered from the C++
-layouts at known poses (see [../c/data/README.md](../c/data/README.md)), and in
-the camera images of the examples.
+or, from `build/matlab`, `matlab -batch "build_interface; test_vernier"`. The
+tests detect patterns in the images of `data/`, rendered from the C++ layouts at
+known poses (see [../c/data/README.md](../c/data/README.md)), and in the camera
+images of the examples. The GitHub workflow runs them with every packaged
+release of Matlab on Linux, Windows and macOS (the `matlab` job).
 
 ## Troubleshooting
 
-- `loadlibrary` parses `vernier.h` when loading the library, which needs a
-  supported C compiler on Windows. Alternatively, generate a prototype file
-  once on a machine that has one (`loadlibrary(..., 'mfilename', 'vernier_proto')`)
-  and ship it alongside the package.
-- On Windows the OpenCV DLLs must be on the `PATH` seen by Matlab for
-  `vernier_c.dll` to load.
+- `build_interface` stops when `clibgen` could not translate a part of the
+  header, which would otherwise silently disappear from the interface. The
+  output above the error names the construct.
 - On Linux, Matlab loads its own copies of common libraries (libstdc++,
-  libcurl, libxml2, ...) before the system ones, and `loadlibrary` fails with
-  a message such as `version 'CURL_OPENSSL_4' not found` when the library or
-  a dependency of OpenCV needs the system version. Preload the system
-  libraries when starting Matlab, for instance every dependency of
-  `libvernier_c.so` that Matlab also ships:
+  libcurl, libxml2, ...) before the system ones, and loading the interface
+  fails with a message such as `version 'CURL_OPENSSL_4' not found` when the
+  library or a dependency of OpenCV needs the system version. Preload the
+  system libraries when starting Matlab, for instance every dependency of
+  `libvernier_matlab.so` that Matlab also ships:
 
   ```bash
-  root=/usr/local/MATLAB/R2026b
+  root=/usr/local/MATLAB/R2026a
   preload=""
-  for lib in $(ldd libvernier_c.so | awk '/=> \//{print $3}'); do
+  for lib in $(ldd libvernier_matlab.so | awk '/=> \//{print $3}'); do
     name=$(basename "$lib")
     if [ -e "$root/bin/glnxa64/$name" ] || [ -e "$root/sys/os/glnxa64/$name" ]; then
       preload="$preload${preload:+:}$lib"
@@ -153,9 +161,9 @@ the camera images of the examples.
   ```
 
   The `matlab` job of the GitHub workflow does the same.
-- On macOS, Matlab aborts with `OMP: Error #15` when `vernier_c` or the
+- On macOS, Matlab aborts with `OMP: Error #15` when `vernier_matlab` or the
   Homebrew OpenCV behind it brings a second OpenMP runtime. Start Matlab with
   `KMP_DUPLICATE_LIB_OK=TRUE` in its environment, as the workflow does, or
   build OpenCV and the library without OpenMP.
 - Matlab ships its own OpenCV libraries, which may clash with the system ones
-  the C API is linked against.
+  the library is linked against.
