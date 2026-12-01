@@ -208,8 +208,9 @@ jobs:
       fail-fast: false
       matrix:
         release: [R2024a, R2025a, R2026a]
-        # windows-2022 for its Visual Studio 2022, the one every release supports
-        os: [ubuntu-24.04, windows-2022, macos-latest]
+        # windows-2022 for its Visual Studio 2022 and macos-15 for its Xcode 16,
+        # the toolchains whose headers the parser of every release reads
+        os: [ubuntu-24.04, windows-2022, macos-15]
         include:
           - os: ubuntu-24.04
             label: Ubuntu 24.04
@@ -217,7 +218,7 @@ jobs:
           - os: windows-2022
             label: Windows
             platform: windows
-          - os: macos-latest
+          - os: macos-15
             label: macOS
             platform: macos
           - os: ubuntu-24.04
