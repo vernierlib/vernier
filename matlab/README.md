@@ -47,8 +47,8 @@ Matlab then generates and compiles the interface, which needs a C++ compiler
 Matlab supports (`mex -setup C++`), the same one the library was built with.
 The parser Matlab reads the header with only knows the system headers of its
 time: R2024a wants a GCC older than 13 on Linux, and releases before R2026a
-need the C++23 parts of recent Visual Studio headers switched off on Windows,
-which `build_interface` does.
+need the static call operators of C++23 hidden from them in recent Visual
+Studio headers on Windows, which `build_interface` does.
 
 ```matlab
 cd build/matlab
