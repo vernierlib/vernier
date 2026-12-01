@@ -41,23 +41,15 @@ options = {'Libraries', library, 'PackageName', 'vernier', 'OutputFolder', outpu
     'OverwriteExistingDefinitionFiles', true, 'Verbose', true};
 if ispc
     setenv('PATH', [libraryDir pathsep getenv('PATH')]);
+    % the parser of Matlab releases before R2026a does not read the C++23 parts
+    % of recent Visual Studio headers, which this switch of its standard library
+    % leaves out
+    options = [options, {'DefinedMacros', "_HAS_CXX23=0"}];
 else
     options = [options, {'AdditionalLinkerFlags', ['-Wl,-rpath,' libraryDir]}];
 end
 
-macros = string.empty;
-try
-    clibgen.generateLibraryDefinition(header, options{:});
-catch err
-    % the parser of Matlab releases up to R2024a does not know the _FloatN types
-    % of recent glibc headers, which these macros replace with the usual types
-    if ~contains(err.message, '_Float')
-        rethrow(err);
-    end
-    macros = ["_Float32=float", "_Float64=double", "_Float32x=double", ...
-        "_Float64x=double", "_Float128=double"];
-    clibgen.generateLibraryDefinition(header, options{:}, 'DefinedMacros', macros);
-end
+clibgen.generateLibraryDefinition(header, options{:});
 
 % clibgen comments out the definitions it could not complete, with placeholders
 % to fill in: such a construct would silently vanish from the interface
@@ -71,11 +63,6 @@ end
 
 previous = cd(outputDir);
 restore = onCleanup(@() cd(previous));
-definition = definevernier;
-if ~isempty(macros)
-    % the compiler knows the types, and its own headers break with the macros
-    definition.DefinedMacros = string.empty;
-end
-build(definition);
+build(definevernier);
 addpath(fullfile(outputDir, 'vernier'));
 end

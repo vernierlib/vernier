@@ -224,6 +224,11 @@ jobs:
             release: latest
             label: Ubuntu 24.04
             platform: linux
+          # the parser of R2024a predates the glibc of Ubuntu 24.04, whose headers
+          # only spell out the _FloatN types for compilers older than GCC 13
+          - os: ubuntu-24.04
+            release: R2024a
+            gcc: 12
 
     steps:
       - uses: actions/checkout@v5
@@ -239,6 +244,18 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential cmake libeigen3-dev libtool \
             libmatio-dev libopencv-dev libqhull-dev zlib1g-dev
+
+      # Matlab and CMake must use the same compiler, so both are pointed at it.
+      - name: Use an older GCC (Linux)
+        if: runner.os == 'Linux' && matrix.gcc
+        run: |
+          sudo apt-get install -y g++-${{ matrix.gcc }}
+          for tool in gcc g++; do
+            sudo update-alternatives --install /usr/bin/$tool $tool /usr/bin/$tool-${{ matrix.gcc }} 100
+            sudo update-alternatives --set $tool /usr/bin/$tool-${{ matrix.gcc }}
+          done
+          echo "CC=gcc-${{ matrix.gcc }}" >> "$GITHUB_ENV"
+          echo "CXX=g++-${{ matrix.gcc }}" >> "$GITHUB_ENV"
 
       - name: Install dependencies (macOS)
         if: runner.os == 'macOS'
@@ -330,7 +347,8 @@ jobs:
           name=vernier-matlab-${{ matrix.release }}-${{ matrix.platform }}
           mkdir -p "stage/$name"
           cp -r build/matlab/vernier "stage/$name/"
-          cp build/matlab/*vernier_matlab.* matlab/README.md "stage/$name/"
+          find build/matlab -maxdepth 1 -type f -name '*vernier_matlab.*' -exec cp {} "stage/$name/" \;
+          cp matlab/README.md matlab/matlab_preload.sh "stage/$name/"
           ls -R stage
         shell: bash
 
