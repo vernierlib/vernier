@@ -59,9 +59,7 @@ interface bound to the installed library.
 ## Usage
 
 ```matlab
-image = imread('megarenaPatternImage_12bits_9um.jpg');
-gray = double(image(:, :, 2)) / 255;                     % 2-D double matrix in [0, 1], here the green channel
-
+gray = double(imread('megarenaPatternImage_12bits_9um.jpg')) / 255;   % 2-D matrix in [0, 1]
 pixels = clibConvertArray("clib.vernier.Double", gray(:).');
 
 detector = clib.vernier.MegarenaPatternDetector(9, 12);  % physical period (um), code size (bits)
@@ -76,7 +74,8 @@ them, with the number of rows and columns: Matlab and the library both store
 images column by column, so no transposition is involved. The pixels go
 through `clibConvertArray`, which makes the `clib.array` the `std::vector`
 argument stands for. Convert integer images with `double(image) / 255` (or
-`65535`) and RGB ones to grayscale first.
+`65535`) and RGB ones to grayscale first, as `pixelsOf` does in
+[vernier_example.m](vernier_example.m).
 
 ## Exposed API
 

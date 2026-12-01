@@ -208,12 +208,13 @@ jobs:
       fail-fast: false
       matrix:
         release: [R2024a, R2025a, R2026a]
-        os: [ubuntu-24.04, windows-latest, macos-latest]
+        # windows-2022 for its Visual Studio 2022, the one every release supports
+        os: [ubuntu-24.04, windows-2022, macos-latest]
         include:
           - os: ubuntu-24.04
             label: Ubuntu 24.04
             platform: linux
-          - os: windows-latest
+          - os: windows-2022
             label: Windows
             platform: windows
           - os: macos-latest

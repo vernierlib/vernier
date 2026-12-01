@@ -45,6 +45,7 @@ else
     options = [options, {'AdditionalLinkerFlags', ['-Wl,-rpath,' libraryDir]}];
 end
 
+macros = string.empty;
 try
     clibgen.generateLibraryDefinition(header, options{:});
 catch err
@@ -70,6 +71,11 @@ end
 
 previous = cd(outputDir);
 restore = onCleanup(@() cd(previous));
-build(definevernier);
+definition = definevernier;
+if ~isempty(macros)
+    % the compiler knows the types, and its own headers break with the macros
+    definition.DefinedMacros = string.empty;
+end
+build(definition);
 addpath(fullfile(outputDir, 'vernier'));
 end

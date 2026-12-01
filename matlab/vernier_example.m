@@ -10,14 +10,13 @@
 
 %% Measuring the absolute pose of a megarena pattern in a camera image
 
-image = imread('megarenaPatternImage_12bits_9um.jpg');
-gray = double(image(:, :, 2)) / 255;                     % any 2-D double matrix in [0, 1], here the green channel
+[pixels, rows, cols] = pixelsOf(imread('megarenaPatternImage_12bits_9um.jpg'));
 
 detector = clib.vernier.MegarenaPatternDetector(9, 12);  % physical period (um), code size (bits)
 if clib.vernier.cudaAvailable()                          % library built with CUDA and a device is present
     detector.setBackend(clib.vernier.Backend.CUDA);
 end
-detector.compute(toVector(gray), size(gray, 1), size(gray, 2));
+detector.compute(pixels, rows, cols);
 
 if detector.patternFound()
     pose = detector.get2DPose();
@@ -28,11 +27,10 @@ end
 
 %% Locating HP code markers in a camera image
 
-image = imread('HPCodeImage_20um.png');
-gray = double(image(:, :, 2)) / 255;
+[pixels, rows, cols] = pixelsOf(imread('HPCodeImage_20um.png'));
 
 detector = clib.vernier.HPCodePatternDetector(20.0, 33, 256);   % physical period (um), code size (half periods), snapshot size (pixels)
-detector.compute(toVector(gray), size(gray, 1), size(gray, 2));
+detector.compute(pixels, rows, cols);
 
 ids = reshape(int32(detector.getMarkerIds()), 1, []);
 fprintf('Found %d HP codes\n', numel(ids));
@@ -42,11 +40,10 @@ end
 
 %% Locating a stamp in a camera image
 
-image = imread('stampPatternImage_15um.jpg');
-gray = double(image(:, :, 2)) / 255;
+[pixels, rows, cols] = pixelsOf(imread('stampPatternImage_15um.jpg'));
 
 detector = clib.vernier.StampPatternDetector(15.0, 'stampPattern.png', 820);   % physical period (um), bitmap, snapshot size (pixels)
-detector.compute(toVector(gray), size(gray, 1), size(gray, 2));
+detector.compute(pixels, rows, cols);
 
 for id = reshape(int32(detector.getMarkerIds()), 1, [])
     fprintf('Stamp %d at %s\n', id, detector.get2DPose(id).toString());
@@ -54,12 +51,12 @@ end
 
 %% Measuring the pose of a periodic pattern, modulo its period
 
-image = double(imread(fullfile('data', 'periodicPattern.pgm'))) / 255;
+[pixels, rows, cols] = pixelsOf(imread(fullfile('data', 'periodicPattern.pgm')));
 
 detector = clib.vernier.PeriodicPatternDetector(15.0);   % physical period
 detector.setSigma(1.0);
 detector.setCropFactor(0.4);
-detector.compute(toVector(image), size(image, 1), size(image, 2));
+detector.compute(pixels, rows, cols);
 
 if detector.patternFound()
     pose = detector.get2DPose();
@@ -69,8 +66,17 @@ else
     fprintf('Pattern not found...\n');
 end
 
-%% The pixels as the interface takes them: a clib array in column-major order
+%% The pixels as the interface takes them
 
-function pixels = toVector(image)
+function [pixels, rows, cols] = pixelsOf(image)
+% Grayscale doubles in [0, 1] as a clib array in column-major order, with the
+% size of the image, from whatever imread returned.
+if isinteger(image)
+    image = double(image) / double(intmax(class(image)));
+end
+if ndims(image) == 3
+    image = 0.299 * image(:, :, 1) + 0.587 * image(:, :, 2) + 0.114 * image(:, :, 3);
+end
+[rows, cols] = size(image);
 pixels = clibConvertArray("clib.vernier.Double", reshape(image, 1, []));
 end
