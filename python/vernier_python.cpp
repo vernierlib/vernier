@@ -179,6 +179,8 @@ NB_MODULE(pyvernier, m) {
         .def_rw("alpha", &Pose::alpha)
         .def_rw("beta", &Pose::beta)
         .def_rw("gamma", &Pose::gamma)
+        .def_rw("pixelSize", &Pose::pixelSize)
+        .def_ro("is3D", &Pose::is3D, "True when z, beta and gamma are meaningful.")
         .def("__repr__", &Pose::toString);
 
     // ─── Phase planes ────────────────────────────────────────────────────────

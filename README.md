@@ -135,6 +135,8 @@ Both backends compute in double precision and give the same results.
 
 Run one of the demo files from the [examples page](https://vernierlib.github.io/vernier/examples.html)
 
+The library can also be used from Python through the bindings of the `python` directory (see [python/README.md](python/README.md)), and from Matlab through those same Python bindings (see [matlab/README.md](matlab/README.md)).
+
 ## Licence
 
 The Vernier Library is Free Software in the technical sense defined by the Free Software Foundation, and is distributed under the terms of the [GNU General Public License](LICENSE.txt). 
