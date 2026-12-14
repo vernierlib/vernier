@@ -103,7 +103,6 @@ top of it, and the copy of a Matlab matrix into numpy stays below a few percent
 of the detection. Live loops at camera rates are fine in-process. With the CUDA
 backend, where a 512² detection takes about a millisecond on a recent GPU, the
 fixed costs of the Matlab side become the limit, as with any Matlab binding.
-`bench_vernier.m` reproduces the Matlab columns.
 
 ## Tests
 

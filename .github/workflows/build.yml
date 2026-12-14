@@ -288,12 +288,11 @@ jobs:
           if ("${{ steps.opencv.outputs.bin }}") { "${{ steps.opencv.outputs.bin }}" >> $env:GITHUB_PATH }
         shell: pwsh
 
-      # the examples stay on for the C++ benchmark the Linux job runs below
       - name: Configure (Unix)
         if: runner.os != 'Windows'
         run: >
           cmake -B build -DCMAKE_BUILD_TYPE=Release
-          -DBUILD_DOCUMENTATION=OFF -DBUILD_TESTS=OFF -DBUILD_EXAMPLES=ON
+          -DBUILD_DOCUMENTATION=OFF -DBUILD_TESTS=OFF -DBUILD_EXAMPLES=OFF
           -DPython_EXECUTABLE="$VERNIER_PYTHON"
 
       - name: Configure (Windows)
@@ -331,33 +330,6 @@ jobs:
         uses: matlab-actions/run-command@v3
         with:
           command: cd('matlab'); test_vernier; vernier_example; detectingMegarenaPattern
-
-      # The same detection timed from C++, from Python and from Matlab through
-      # Python, on the same runner, to see what each layer costs.
-      - name: Benchmark the C++ and Python paths (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          cmake --build build --parallel --target bench
-          for size in 512 1024 2048; do build/examples/bench --size $size --iters 20 --backend cpu; done
-          cd build/python
-          "$VERNIER_PYTHON" - <<'PY'
-          import time, pyvernier as v
-          for size in (512, 1024, 2048):
-              layout = v.PeriodicPatternLayout(15.0, 33, 33)
-              image = layout.renderOrthographicProjection(v.Pose(0.0, 0.0, 0.1, 15.0 * 16 / size), size, size)
-              detector = v.PeriodicPatternDetector(15.0)
-              detector.compute(image)
-              times = []
-              for _ in range(20):
-                  start = time.perf_counter(); detector.compute(image); times.append((time.perf_counter() - start) * 1e3)
-              print(f"python size={size} best={min(times):.2f} ms")
-          PY
-
-      - name: Benchmark the Matlab path (Linux)
-        if: runner.os == 'Linux'
-        uses: matlab-actions/run-command@v3
-        with:
-          command: cd('matlab'); bench_vernier
 
   documentation:
     # Only worth publishing once every platform has built and tested.
