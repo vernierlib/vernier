@@ -6,7 +6,8 @@ function vernier_python(moduleDir, python)
 %
 %   vernier_python(moduleDir, python) first selects the Python interpreter,
 %   which must be the one the module was built for. Matlab only accepts this
-%   before the first use of Python in the session.
+%   before the first use of Python in the session, so it is skipped once
+%   Python is loaded.
 %
 %   Everything else is plain Python from Matlab: py.pyvernier.<class>(...).
 
@@ -14,16 +15,10 @@ function vernier_python(moduleDir, python)
 %
 % Copyright (c) 2018-2026 CNRS, ENSMM, UMLP.
 
-if nargin >= 2 && ~isempty(python)
-    environment = pyenv;
-    if environment.Status == "Loaded"
-        if ~strcmp(environment.Executable, python)
-            error('vernier:python', ['Python is already loaded from %s. Select the ' ...
-                'interpreter before the first use of Python.'], environment.Executable);
-        end
-    else
-        pyenv('Version', python);
-    end
+% the interpreter cannot change once loaded, and Matlab may then report it
+% under another path (its framework on macOS), so it is only set beforehand
+if nargin >= 2 && ~isempty(python) && pyenv().Status ~= "Loaded"
+    pyenv('Version', python);
 end
 
 moduleDir = char(moduleDir);
