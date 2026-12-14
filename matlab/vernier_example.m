@@ -40,19 +40,6 @@ end
 detector.compute(py.numpy.array(gray));                          % any 2-D double matrix in [0, 1]
 fprintf('From imread:    %s\n', char(py.repr(detector.get2DPose())));
 
-%% Locating HP code markers in a camera image
-
-image = py.pyvernier.readImage(fullfile(moduleDir, 'HPCodeImage_20um.png'));
-
-detector = py.pyvernier.HPCodePatternDetector(20, int32(33), int32(256));   % physical period (um), code size (half periods), snapshot size (pixels)
-detector.compute(image);
-
-ids = sort(cellfun(@double, cell(py.list(detector.markers.keys()))));
-fprintf('Found %d HP codes\n', numel(ids));
-for id = ids
-    fprintf('  Code %d at %s\n', id, char(py.repr(detector.get2DPose(int32(id)))));
-end
-
 %% Measuring the pose of a periodic pattern rendered at a known pose
 
 truth = py.pyvernier.Pose(6, 3, 0.2, 2);                          % x, y (periods), alpha (rad), pixel size
